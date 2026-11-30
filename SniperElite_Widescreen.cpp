@@ -146,10 +146,15 @@ namespace FoV {
         const auto adjusted = 2.0f * atan((aspectRatio / Aspect43) * tan(halfAngle)) * static_cast<float>(180.0 / PI);
         return std::round(adjusted * 100.0f) / 100.0f;
     }
+    inline float Adjust2(float fovRadians, float aspectRatio) {
+        const auto halfAngle = fovRadians / 2.0f;
+        const auto adjusted = 2.0f * atan((aspectRatio / Aspect43) * tan(halfAngle));
+        return std::round(adjusted * 10000.0f) / 10000.0f;
+    }
 
     void AdjustCutscene(injector::reg_pack& regs) {
         auto& fov = *reinterpret_cast<float*>(regs.esp);
-        fov = Adjust(fov / RadiansPerDegree, Res.AspectRatio) * RadiansPerDegree;
+        fov = Adjust2(fov, Res.AspectRatio);
     }
 
     void CaptureCutscene(injector::reg_pack& regs) {
