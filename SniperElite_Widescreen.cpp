@@ -281,7 +281,7 @@ namespace HUD {
 
 namespace Textures {
     enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars };
-    Type Types[250]{}; // Texture manager capacity
+    Type Types[750]{}; // Texture manager capacity. Vanilla = 250
 
     static SafetyHookInline AddTextureWithResetGroupHook;
 
