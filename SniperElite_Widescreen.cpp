@@ -295,7 +295,7 @@ namespace Textures {
         if (created)
             *created = added;
 
-        if (added && id < _countof(Types)) {
+        if (added) {
             static constexpr struct { const char* name; Type type; } textures[] = {
                 { "\\Splash\\legal.dds", Fullscreen },
                 { "\\Splash\\mc2logo.dds", Fullscreen },
@@ -435,7 +435,7 @@ namespace HUD {
     // Replacement for the quad queue call inside 0x48B140. Recentres the UI
     // that was authored for a 4:3 viewport and adds solid backdrops behind it.
     int32_t __cdecl SubmitQuad(Asura::OverlayQuad* quad) {
-        const auto type = static_cast<uint32_t>(quad->TextureIndex) < _countof(Textures::Types) ? Textures::Types[quad->TextureIndex] : Textures::Other;
+        const auto type = Textures::Types[quad->TextureIndex];
         float scale = (Mode != DrawMode::Game || UI::CenteredText) ? 1.0f : 0.0f;
 
         if (!scale && UI::LoadingTexture && quad->TextureIndex != -1 && Near(quad->X[0], 0.0f) && Near(quad->X[1], Res.fWidth)) {
