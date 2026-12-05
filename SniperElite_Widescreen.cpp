@@ -280,7 +280,7 @@ namespace HUD {
 }
 
 namespace Textures {
-    enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars };
+    enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars, LoadingBar };
     Type Types[750]{}; // Texture manager capacity. Vanilla = 250
 
     static SafetyHookInline AddTextureWithResetGroupHook;
@@ -307,6 +307,7 @@ namespace Textures {
                 { "\\Splash\\profedit.dds", Menu },
                 { "\\Splash\\profsel.dds", Menu },
                 { "\\Splash\\Menu25.dds", Menu },
+                { "\\Splash\\Loadbar.dds", LoadingBar },
                 { "\\HUD\\mauserpc.tga", Scope },
                 { "\\HUD\\naganpc.tga", Scope },
                 { "\\HUD\\springpc.tga", Scope },
@@ -329,9 +330,8 @@ namespace UI {
     float ActionManagerTextScale = 0.5f, GameplayTextObjectScale = 0.65f;
     int32_t FontWidth = 0;
     int32_t* LoadingTexture = nullptr;
-    const uint8_t* LoadingImage = nullptr;
 
-    static SafetyHookInline LoadingFrame, LoadingText, LoadingProgress, LoadingPercent;
+    static SafetyHookInline LoadingText, LoadingProgress, LoadingPercent;
     static SafetyHookInline MenuDraw, MenuDrawOverlay, PrintLongStringHook, GetPixelClipHook;
     static SafetyHookMid MouseUpdate;
 
@@ -436,7 +436,7 @@ namespace HUD {
     // that was authored for a 4:3 viewport and adds solid backdrops behind it.
     int32_t __cdecl SubmitQuad(Asura::OverlayQuad* quad) {
         const auto type = Textures::Types[quad->TextureIndex];
-        float scale = (Mode != DrawMode::Game || UI::CenteredText) ? 1.0f : 0.0f;
+        float scale = (Mode != DrawMode::Game || UI::CenteredText || type == Textures::LoadingBar) ? 1.0f : 0.0f;
 
         if (!scale && UI::LoadingTexture && quad->TextureIndex != -1 && Near(quad->X[0], 0.0f) && Near(quad->X[1], Res.fWidth)) {
             const bool loading = quad->TextureIndex == *UI::LoadingTexture;
@@ -738,7 +738,6 @@ void LoadingScreen() {
     RedirectViewportWidth(loadingFrame, loadingImage, NativeViewportWidthAddress, &Res.Width43); // Frame, text and progress; exclude background image
     RedirectViewportWidth(loadingPercent, loadingPercent + 0x160, NativeViewportWidthAddress, &Res.Width43); // Percentage overlay
 
-    UI::LoadingFrame = safetyhook::create_inline(loadingFrame, UI::Draw<DrawMode::Menu, UI::LoadingFrame, char, int32_t>);
     UI::LoadingText = safetyhook::create_inline(loadingText, UI::Draw<DrawMode::Menu, UI::LoadingText, int32_t, int32_t>);
     UI::LoadingProgress = safetyhook::create_inline(loadingProgress, UI::Draw<DrawMode::Menu, UI::LoadingProgress, int32_t, float>);
     UI::LoadingPercent = safetyhook::create_inline(loadingPercent, UI::Draw<DrawMode::Menu, UI::LoadingPercent, int32_t, float>);
