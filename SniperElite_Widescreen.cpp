@@ -237,17 +237,17 @@ namespace HUD {
     }
 
     void AdjustHorizontalLineRender(injector::reg_pack& regs) {
-        auto* args = reinterpret_cast<float*>(regs.esp);
+        auto* args = reinterpret_cast<float*>(regs.esp + sizeof(uintptr_t));
         args[0] = LineHeightRender(args[0]);
         args[1] = LineHeightRender(args[1]);
     }
 
     void AdjustVerticalLineRender(injector::reg_pack& regs) {
-        auto& x = *reinterpret_cast<float*>(regs.esp);
+        auto& x = *reinterpret_cast<float*>(regs.esp + sizeof(uintptr_t));
         x = LineHeightRender(x);
     }
 
-    static SafetyHookMid HorizontalLineRender[3], VerticalLineRender[3];
+    static SafetyHookMid HorizontalLineRender, VerticalLineRender;
 
     void AlignMinimapIcon(injector::reg_pack& regs) {
         if (Mode != DrawMode::Game)
@@ -608,14 +608,10 @@ void Hud() {
 void Scopes() {
     // Asura heart rate and scope reticle renderer (0x507C40). The line primitives are drawn
     // in the 4:3 area, so remap their endpoints.
-    pattern = hook::pattern("83 ? ? 56 8B ? 8B ? ? 85 ? 57 74 ? 8B ? 85");
-    auto* drawScopeReticle = pattern.count(1).get(0).get<uint8_t>(0);
-    static constexpr uint32_t horizontalCalls[] = { 0x31F, 0x3BC, 0x3E9 };
-    static constexpr uint32_t verticalCalls[] = { 0x33C, 0x401, 0x416 };
-    for (size_t i = 0; i < _countof(HUD::HorizontalLineRender); ++i)
-        HUD::HorizontalLineRender[i] = safetyhook::create_mid(drawScopeReticle + horizontalCalls[i], HUD::AdjustHorizontalLineRender);
-    for (size_t i = 0; i < _countof(HUD::VerticalLineRender); ++i)
-        HUD::VerticalLineRender[i] = safetyhook::create_mid(drawScopeReticle + verticalCalls[i], HUD::AdjustVerticalLineRender);
+    pattern = hook::pattern("8A ? ? ? DB ? ? ? ? ? DB ? ? ? ? ? 83"); // 0x506C90
+    HUD::HorizontalLineRender = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), HUD::AdjustHorizontalLineRender);
+    pattern = hook::pattern("83 ? ? DB ? ? ? ? ? 8A ? ? ? 84"); // 0x506ED0
+    HUD::VerticalLineRender = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), HUD::AdjustVerticalLineRender);
 
     // 0x49B05D: scope/binocular blur mask UVs cover the 4:3 area.
     pattern = hook::pattern("BE ? ? ? ? F3 ? A1 ? ? ? ? 8B");
