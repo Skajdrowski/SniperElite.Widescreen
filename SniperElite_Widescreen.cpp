@@ -541,6 +541,8 @@ void Viewport() {
     pattern = hook::pattern("C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? 50 A1");
     injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(6), Res.Height, true);
     injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(16), Res.Width, true);
+    // dword_7716C8 destination, referenced by HUD, font and loading code.
+    NativeViewportWidthAddress = *pattern.count(1).get(0).get<uint32_t>(12);
 
     // 0x48B070 writer of the viewport globals.
     pattern = hook::pattern("51 8B ? ? ? 56 8B ? ? ? 57 8B ? ? ? 50");
@@ -570,10 +572,6 @@ void FieldOfView() {
 }
 
 void Hud() {
-    // Absolute address of dword_7716C8 (Asura_Viewport::Width) used by HUD,
-    // font and loading code. RedirectViewportWidth rewrites references to it.
-    NativeViewportWidthAddress = *hook::get_pattern<uint32_t>("DB ? ? ? ? ? D8 ? D9 ? DB ? ? ? ? ? D8 ? D9", 2);
-
     // 0x4A1660 / 0x4A0F00 / 0x4A1970: player array access used to detect player's camera mode flag.
     pattern = hook::pattern("8B ? ? ? 85 ? 7C ? 3B ? ? ? ? ? 7D ? 8B ? ? ? ? ? 8B ? ? C3 33 ? C3 ? ? ? A0");
     HUD::GetPlayerByIndex = reinterpret_cast<decltype(HUD::GetPlayerByIndex)>(pattern.count(1).get(0).get<uint32_t>(0));
