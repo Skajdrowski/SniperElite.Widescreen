@@ -280,7 +280,7 @@ namespace HUD {
 }
 
 namespace Textures {
-    enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars, LoadingBar };
+    enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars, LoadingBar, Video };
     Type Types[750]{}; // Texture manager capacity. Vanilla = 250
 
     static SafetyHookInline AddTextureWithResetGroupHook;
@@ -311,7 +311,8 @@ namespace Textures {
                 { "\\HUD\\mauserpc.tga", Scope },
                 { "\\HUD\\naganpc.tga", Scope },
                 { "\\HUD\\springpc.tga", Scope },
-                { "\\HUD\\Binos.tga", Binoculars }
+                { "\\HUD\\Binos.tga", Binoculars },
+                { "video\\video.bmp", Video }
             };
             Types[id] = Other; // Handles can get reused after unloading
             for (const auto& texture : textures) {
@@ -431,12 +432,37 @@ namespace UI {
     }
 }
 
+namespace FMV {
+    struct VideoSize { uint32_t Width, Height; };
+    struct Stream { const VideoSize* Video; };
+    Stream*** StreamStorage;
+    int32_t* Handle;
+
+    void FitToScreen(Asura::OverlayQuad& quad) {
+        const auto* video = (*StreamStorage)[*Handle]->Video;
+
+        const float scale = std::min(Res.fWidth / video->Width, Res.fHeight / video->Height);
+        const float width = video->Width * scale;
+        const float height = video->Height * scale;
+        const float left = (Res.fWidth - width) / 2.0f;
+        const float top = (Res.fHeight - height) / 2.0f;
+
+        quad.X[0] = quad.X[3] = left;
+        quad.X[1] = quad.X[2] = left + width;
+        quad.Y[0] = quad.Y[1] = top;
+        quad.Y[2] = quad.Y[3] = top + height;
+        UI::DrawBackdrop(0xFF000000); // Prevents game scene being drawn behind videos
+    }
+}
+
 namespace HUD {
     // Replacement for the quad queue call inside 0x48B140. Recentres the UI
     // that was authored for a 4:3 viewport and adds solid backdrops behind it.
     int32_t __cdecl SubmitQuad(Asura::OverlayQuad* quad) {
         const auto type = Textures::Types[quad->TextureIndex];
         float scale = (Mode != DrawMode::Game || UI::CenteredText || type == Textures::LoadingBar) ? 1.0f : 0.0f;
+        if (type == Textures::Video && *FMV::Handle != -1)
+            FMV::FitToScreen(*quad);
 
         if (!scale && UI::LoadingTexture && quad->TextureIndex != -1 && Near(quad->X[0], 0.0f) && Near(quad->X[1], Res.fWidth)) {
             const bool loading = quad->TextureIndex == *UI::LoadingTexture;
@@ -499,26 +525,6 @@ namespace HUD {
             return UI::QueueQuad(center);
         }
         return UI::QueueQuad(*quad);
-    }
-}
-
-namespace FMV {
-    struct VideoSize { uint32_t Width, Height; };
-    struct Stream { const VideoSize* Video; };
-    Stream*** StreamStorage;
-    int32_t* Handle;
-    SafetyHookMid ScreenRect;
-
-    void FitToScreen(injector::reg_pack& regs) {
-        const auto* stream = (*StreamStorage)[*Handle];
-
-        auto* rect = reinterpret_cast<float*>(regs.esp); // x, y, width, height before SetRect
-        const float scale = std::min(Res.fWidth / stream->Video->Width, Res.fHeight / stream->Video->Height);
-        rect[2] = stream->Video->Width * scale;
-        rect[3] = stream->Video->Height * scale;
-        rect[0] = (Res.fWidth - rect[2]) / 2.0f;
-        rect[1] = (Res.fHeight - rect[3]) / 2.0f;
-        UI::DrawBackdrop(0xFF000000); // Prevents game scene being drawn behind videos
     }
 }
 
@@ -763,10 +769,6 @@ void VideoPlayback() {
     // 0x41367A: dword_768B84 is the stream storage array.
     pattern = hook::pattern("8B ? ? ? ? ? 8B ? ? 85 ? 74 ? 8A ? ? C3");
     FMV::StreamStorage = *reinterpret_cast<FMV::Stream****>(pattern.count(1).get(0).get<uint32_t>(2));
-
-    // 0x6282CE: screen rectangle passed to the FMV presenter.
-    pattern = hook::pattern("E8 ? ? ? ? 68 ? ? ? ? 68 ? ? ? ? 6A ? 6A ? B9 ? ? ? ? E8 ? ? ? ? A1");
-    FMV::ScreenRect = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), FMV::FitToScreen);
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID) {
