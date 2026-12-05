@@ -283,46 +283,38 @@ namespace Textures {
     enum Type : uint8_t { Other, Menu, Fullscreen, Scope, Binoculars, LoadingBar, Video };
     Type Types[750]{}; // Texture manager capacity. Vanilla = 250
 
-    static SafetyHookInline AddTextureWithResetGroupHook;
+    static SafetyHookMid AddTextureHook;
+    // Creation branch of Asura_Texture_Management::AddTextureWithResetGroup
+    // (0x408F32): ESI holds the filename and EDI the new texture ID.
+    void ClassifyTexture(injector::reg_pack& regs) {
+        const auto* name = reinterpret_cast<const char*>(regs.esi);
+        const auto id = regs.edi;
 
-    // Asura_Texture_Management::AddTextureWithResetGroup (0x408EE0).
-    int32_t __cdecl AddTextureWithResetGroup(const char* name, int32_t resetGroup, bool* created) {
-        bool added = false;
-        const int32_t id = AddTextureWithResetGroupHook.unsafe_ccall<int32_t>(name, resetGroup, &added);
-        if (id == -1)
-            return id;
-
-        if (created)
-            *created = added;
-
-        if (added) {
-            static constexpr struct { const char* name; Type type; } textures[] = {
-                { "\\Splash\\legal.dds", Fullscreen },
-                { "\\Splash\\mc2logo.dds", Fullscreen },
-                { "\\Splash\\namcolog.dds", Fullscreen },
-                { "\\Splash\\frontscr.dds", Menu },
-                { "\\Splash\\backscr.dds", Fullscreen },
-                { "\\Splash\\oldmenu1.dds", Fullscreen },
-                { "\\Splash\\profskin.dds", Menu },
-                { "\\Splash\\profedit.dds", Menu },
-                { "\\Splash\\profsel.dds", Menu },
-                { "\\Splash\\Menu25.dds", Menu },
-                { "\\Splash\\Loadbar.dds", LoadingBar },
-                { "\\HUD\\mauserpc.tga", Scope },
-                { "\\HUD\\naganpc.tga", Scope },
-                { "\\HUD\\springpc.tga", Scope },
-                { "\\HUD\\Binos.tga", Binoculars },
-                { "video\\video.bmp", Video }
-            };
-            Types[id] = Other; // Handles can get reused after unloading
-            for (const auto& texture : textures) {
-                if (_stricmp(name, texture.name) == 0) {
-                    Types[id] = texture.type;
-                    break;
-                }
+        static constexpr struct { const char* name; Type type; } textures[] = {
+            { "\\Splash\\legal.dds", Fullscreen },
+            { "\\Splash\\mc2logo.dds", Fullscreen },
+            { "\\Splash\\namcolog.dds", Fullscreen },
+            { "\\Splash\\frontscr.dds", Menu },
+            { "\\Splash\\backscr.dds", Fullscreen },
+            { "\\Splash\\oldmenu1.dds", Fullscreen },
+            { "\\Splash\\profskin.dds", Menu },
+            { "\\Splash\\profedit.dds", Menu },
+            { "\\Splash\\profsel.dds", Menu },
+            { "\\Splash\\Menu25.dds", Menu },
+            { "\\Splash\\Loadbar.dds", LoadingBar },
+            { "\\HUD\\mauserpc.tga", Scope },
+            { "\\HUD\\naganpc.tga", Scope },
+            { "\\HUD\\springpc.tga", Scope },
+            { "\\HUD\\Binos.tga", Binoculars },
+            { "video\\video.bmp", Video }
+        };
+        Types[id] = Other; // Handles can get reused after unloading
+        for (const auto& texture : textures) {
+            if (_stricmp(name, texture.name) == 0) {
+                Types[id] = texture.type;
+                break;
             }
         }
-        return id;
     }
 }
 
@@ -679,9 +671,10 @@ void Menus() {
     UI::QueueOverlayQuad = reinterpret_cast<decltype(UI::QueueOverlayQuad)>(injector::GetBranchDestination(pattern.count(1).get(0).get<uint32_t>(4), true).as_int());
     injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(4), HUD::SubmitQuad, true);
 
-    // Asura_Texture_Management::AddTextureWithResetGroup (0x408EE0).
-    pattern = hook::pattern("51 56 8B ? ? ? 85 ? 0F ? ? ? ? ? 80");
-    Textures::AddTextureWithResetGroupHook = safetyhook::create_inline(pattern.get_first(), Textures::AddTextureWithResetGroup); // Let's DrawMode do it's work
+    // Asura_Texture_Management::AddTextureWithResetGroup (0x408EE0)
+    // creation branch
+    pattern = hook::pattern("A1 ? ? ? ? 40 56 A3");
+    Textures::AddTextureHook = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(0), Textures::ClassifyTexture); // Let's DrawMode do it's work
 
     // 0x4819F0 / 0x4D4340 / 0x47DFC0 / 0x4AF0A0 / 0x4D5DF0 / 0x4FE850:
     // menu dispatch, font scale and frontend layout.
