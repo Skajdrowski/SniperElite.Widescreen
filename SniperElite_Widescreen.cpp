@@ -541,83 +541,85 @@ hook::pattern pattern;
 void Viewport() {
     // dword_7716C4 = height, dword_7716C8 = width.
     pattern = hook::pattern("C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? C7 ? ? ? ? ? ? ? ? ? 50 A1");
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(6), Res.Height, true);
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(16), Res.Width, true);
+    const auto viewport = pattern.get(0);
+    injector::WriteMemory(viewport.get<uint32_t>(6), Res.Height, true);
+    injector::WriteMemory(viewport.get<uint32_t>(16), Res.Width, true);
     // dword_7716C8 destination, referenced by HUD, font and loading code.
-    NativeViewportWidthAddress = *pattern.count(1).get(0).get<uint32_t>(12);
+    NativeViewportWidthAddress = *viewport.get<uint32_t>(12);
 
     // 0x48B070 writer of the viewport globals.
     pattern = hook::pattern("51 8B ? ? ? 56 8B ? ? ? 57 8B ? ? ? 50");
-    SetResHook = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), SetRes);
+    SetResHook = safetyhook::create_mid(pattern.get(0).get<uint32_t>(0), SetRes);
 
     // flt_756E50 Asura's physical screen aspect.
     pattern = hook::pattern("D9 ? ? ? 8B ? ? ? D9 ? ? ? ? ? A3 ? ? ? ? DA");
-    injector::WriteMemory(*pattern.count(1).get(0).get<uint32_t*>(15), Res.AspectRatio, true);
+    injector::WriteMemory(*pattern.get(0).get<uint32_t*>(15), Res.AspectRatio, true);
 }
 
 void FieldOfView() {
     // 0x4A1580 multiplies the 75-degree default by flt_6FFF08 before calling
     // Asura_Camera::SetHorizontalFieldOfView (0x4153A0).
     pattern = hook::pattern("D8 ? ? ? ? ? 83 ? ? 6A ? 68 ? ? ? ? 51 D9 ? ? E8 ? ? ? ? 83 ? ? 83");
-    injector::WriteMemory(*pattern.count(1).get(0).get<uint32_t*>(2), FoV::Adjust(75.0f, Res.AspectRatio), true);
+    injector::WriteMemory(*pattern.get(0).get<uint32_t*>(2), FoV::Adjust(75.0f, Res.AspectRatio), true);
 
     // Asura_Cutscene::Start (0x474870) and the cutscene FOV event (0x4789B0).
     pattern = hook::pattern("E8 ? ? ? ? 83 ? ? C6 ? ? ? ? ? ? F6 ? ? ? 74");
+    const auto cutsceneStart = pattern.get(0);
     FoV::SetHorizontalFieldOfView = reinterpret_cast<decltype(FoV::SetHorizontalFieldOfView)>(
-        injector::GetBranchDestination(pattern.count(1).get(0).get<uint32_t>(0), true).as_int());
-    injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(0), FoV::SetCutsceneFieldOfView, true);
+        injector::GetBranchDestination(cutsceneStart.get<uint32_t>(0), true).as_int());
+    injector::MakeCALL(cutsceneStart.get<uint32_t>(0), FoV::SetCutsceneFieldOfView, true);
 
     pattern = hook::pattern("51 51 D9 ? ? E8 ? ? ? ? 83 ? ?");
-    injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(5), FoV::SetCutsceneFieldOfView, true);
+    injector::MakeCALL(pattern.get(0).get<uint32_t>(5), FoV::SetCutsceneFieldOfView, true);
 
     // 0x478990 captures Asura_CameraData::HalfFieldOfViewX before starting a
     // cutscene; convert it from the widescreen aspect to 4:3.
     pattern = hook::pattern("D8 ? ? C6 ? ? ? DC ? D9");
-    FoV::CutsceneCapture = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), FoV::CaptureCutscene);
+    FoV::CutsceneCapture = safetyhook::create_mid(pattern.get(0).get<uint32_t>(0), FoV::CaptureCutscene);
 }
 
 void Hud() {
     // 0x4A1660 / 0x4A0F00 / 0x4A1970: player array access used to detect player's camera mode flag.
     pattern = hook::pattern("8B ? ? ? 85 ? 7C ? 3B ? ? ? ? ? 7D ? 8B ? ? ? ? ? 8B ? ? C3 33 ? C3 ? ? ? A0");
-    HUD::GetPlayerByIndex = reinterpret_cast<decltype(HUD::GetPlayerByIndex)>(pattern.count(1).get(0).get<uint32_t>(0));
+    HUD::GetPlayerByIndex = reinterpret_cast<decltype(HUD::GetPlayerByIndex)>(pattern.get(0).get<uint32_t>(0));
     pattern = hook::pattern("64 ? ? ? ? ? 6A ? 68 ? ? ? ? 50 8B ? ? ? 64 ? ? ? ? ? ? 53 56 A3");
-    HUD::PlayerArrayInit = safetyhook::create_inline(pattern.count(1).get(0).get<uint32_t>(0), HUD::FetchPlayerPointer);
+    HUD::PlayerArrayInit = safetyhook::create_inline(pattern.get(0).get<uint32_t>(0), HUD::FetchPlayerPointer);
     pattern = hook::pattern("A0 ? ? ? ? 53 33 ? 3A ? 75 ? 38 ? ? ? ? ? 0F");
     if (pattern.empty())
         pattern = hook::pattern("A0 ? ? ? ? 53 33 ? 3A ? 0F ? ? ? ? ? 38");
-    HUD::PlayerArrayShutdown = safetyhook::create_inline(pattern.count(1).get(0).get<uint32_t>(0), HUD::ClearPlayerPointer);
+    HUD::PlayerArrayShutdown = safetyhook::create_inline(pattern.get(0).get<uint32_t>(0), HUD::ClearPlayerPointer);
 
     // 0x502232: text and radar arrow scale.
     static const float HudScaling = Res.fWidthRatio * 0.0009765625f;
     pattern = hook::pattern("D8 ? ? ? ? ? D9 ? ? D9 ? ? ? D8 ? ? ? ? ? D9 ? ? ? ? ? D9 ? ? ? D8");
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(2), &HudScaling, true);
+    injector::WriteMemory(pattern.get(0).get<uint32_t>(2), &HudScaling, true);
 
     // 0x5020C0 child loop: HUD element layout, recentred inside the 4:3 area.
     pattern = hook::pattern("8B ? ? 85 ? 74 ? 8B ? ? 33 ? 85 ? 7E ? EB ? 8D ? ? 8B");
-    HUD::ScaleAndAnchorHook = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), HUD::ScaleAndAnchor);
+    HUD::ScaleAndAnchorHook = safetyhook::create_mid(pattern.get(0).get<uint32_t>(0), HUD::ScaleAndAnchor);
 
     // 0x5E880C (compass/interaction hints) and 0x4FEDF1 (quotes/objectives).
     pattern = hook::pattern("D8 ? ? ? ? ? 50 D9 ? ? ? E8 ? ? ? ? 50");
     UI::ActionManagerTextScale *= UI::ScaleText();
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(2), &UI::ActionManagerTextScale, true);
+    injector::WriteMemory(pattern.get(0).get<uint32_t>(2), &UI::ActionManagerTextScale, true);
     pattern = hook::pattern("D8 ? ? ? ? ? 89 ? ? ? 8B ? ? ? D8 ? ? ? 89");
     UI::GameplayTextObjectScale *= UI::ScaleText();
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(2), &UI::GameplayTextObjectScale, true);
+    injector::WriteMemory(pattern.get(0).get<uint32_t>(2), &UI::GameplayTextObjectScale, true);
 }
 
 void Scopes() {
     // Asura heart rate and scope reticle renderer (0x507C40). The line primitives are drawn
     // in the 4:3 area, so remap their endpoints.
     pattern = hook::pattern("8A ? ? ? DB ? ? ? ? ? DB ? ? ? ? ? 83"); // 0x506C90
-    HUD::HorizontalLineRender = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), HUD::AdjustHorizontalLineRender);
+    HUD::HorizontalLineRender = safetyhook::create_mid(pattern.get(0).get<uint8_t>(), HUD::AdjustHorizontalLineRender);
     pattern = hook::pattern("83 ? ? DB ? ? ? ? ? 8A ? ? ? 84"); // 0x506ED0
-    HUD::VerticalLineRender = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), HUD::AdjustVerticalLineRender);
+    HUD::VerticalLineRender = safetyhook::create_mid(pattern.get(0).get<uint8_t>(), HUD::AdjustVerticalLineRender);
 
     // 0x49B05D: scope/binocular blur mask UVs cover the 4:3 area.
     pattern = hook::pattern("BE ? ? ? ? F3 ? A1 ? ? ? ? 8B");
     const float leftU =- Res.HudOffset43;
     const float rightU = 1.f + Res.HudOffset43;
-    auto* vertices = reinterpret_cast<HUD::BlurMaskVertex*>(*reinterpret_cast<uint32_t*>(pattern.count(1).get(0).get<uint8_t>(1)));
+    auto* vertices = reinterpret_cast<HUD::BlurMaskVertex*>(*reinterpret_cast<uint32_t*>(pattern.get(0).get<uint8_t>(1)));
     for (size_t i = 0; i < 4; ++i) {
         const float u = (i == 1 || i == 2) ? rightU : leftU;
         injector::WriteMemory(&vertices[i].MaskU, u, true);
@@ -628,7 +630,7 @@ void Minimap() {
     // 0x50BA50 / 0x50BEF0 / 0x50BC10: minimap icon positions.
     pattern = hook::pattern("E8 ? ? ? ? 8B ? 8B ? 04 8B ? ? 89 ? ? ? 8B ? ? 8D");
     for (size_t i = 0; i < 2; ++i)
-        HUD::MinimapIcons[i] = safetyhook::create_mid(pattern.count(2).get(i).get<uint32_t>(5), HUD::AlignMinimapIcon);
+        HUD::MinimapIcons[i] = safetyhook::create_mid(pattern.get(i).get<uint32_t>(5), HUD::AlignMinimapIcon);
 
     uint32_t* minimapPlayers = nullptr;
     auto minimapPlayersSIG = hook::pattern("D9 ? ? ? 8B ? 8B ? ? 8B ? ? ? ? ? D8");
@@ -640,11 +642,11 @@ void Minimap() {
 
     // 0x508E70: keep the map square inside the wider viewport.
     pattern = hook::pattern("D9 ? ? ? ? ? 5E 5B 83 ? ? C3");
-    HUD::MinimapRect = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(6), HUD::SquareMinimap);
+    HUD::MinimapRect = safetyhook::create_mid(pattern.get(0).get<uint32_t>(6), HUD::SquareMinimap);
 
     // 0x50AFE0: minimap centre delta.
     pattern = hook::pattern("D9 ? ? ? D8 ? ? ? ? ? D9 ? ? ? ? ? D8 ? ? ? ? ? D9 ? ? ? ? ? E8");
-    HUD::MinimapCenter = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), HUD::CenterMinimap);
+    HUD::MinimapCenter = safetyhook::create_mid(pattern.get(0).get<uint32_t>(0), HUD::CenterMinimap);
 }
 
 void IntelScreen() {
@@ -671,13 +673,14 @@ void Menus() {
     // 0x48B140 wraps the quad queue at 0x4885A0; replace the call so every
     // HUD/menu quad can be recentred.
     pattern = hook::pattern("56 8B ? 56 E8 ? ? ? ? 8A");
-    UI::QueueOverlayQuad = reinterpret_cast<decltype(UI::QueueOverlayQuad)>(injector::GetBranchDestination(pattern.count(1).get(0).get<uint32_t>(4), true).as_int());
-    injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(4), HUD::SubmitQuad, true);
+    const auto Quad = pattern.get(0);
+    UI::QueueOverlayQuad = reinterpret_cast<decltype(UI::QueueOverlayQuad)>(injector::GetBranchDestination(Quad.get<uint32_t>(4), true).as_int());
+    injector::MakeCALL(Quad.get<uint32_t>(4), HUD::SubmitQuad, true);
 
     // Asura_Texture_Management::AddTextureWithResetGroup (0x408EE0)
     // creation branch
     pattern = hook::pattern("A1 ? ? ? ? 40 56 A3");
-    Textures::AddTextureHook = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(0), Textures::ClassifyTexture); // Let's DrawMode do it's work
+    Textures::AddTextureHook = safetyhook::create_mid(pattern.get(0).get<uint8_t>(0), Textures::ClassifyTexture); // Let's DrawMode do it's work
 
     // 0x4819F0 / 0x4D4340 / 0x47DFC0 / 0x4AF0A0 / 0x4D5DF0 / 0x4FE850:
     // menu dispatch, font scale and frontend layout.
@@ -718,13 +721,14 @@ void Menus() {
     // 0x6269AE: aligns cursor X workspace.
     // Before both movement check and widget hit testing.
     pattern = hook::pattern("3B ? DB ? ? ? D9 ? ? 74");
-    UI::MouseUpdate = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), UI::UpdateMouse);
+    UI::MouseUpdate = safetyhook::create_mid(pattern.get(0).get<uint8_t>(), UI::UpdateMouse);
 
     // 0x46BD66: visible cursor size (0x757180 / 0x757184).
     pattern = hook::pattern("8B ? ? ? ? ? A1 ? ? ? ? 8B ? ? ? 52 8B");
+    const auto cursorSize = pattern.get(0);
     const float cursorScale = Res.fHeight / 960.0f;
-    auto cursorHeight = *reinterpret_cast<float**>(pattern.get(0).get<uint8_t>(2));
-    auto cursorWidth = *reinterpret_cast<float**>(pattern.get(0).get<uint8_t>(7));
+    auto cursorHeight = *reinterpret_cast<float**>(cursorSize.get<uint8_t>(2));
+    auto cursorWidth = *reinterpret_cast<float**>(cursorSize.get<uint8_t>(7));
     injector::WriteMemory(cursorWidth, *cursorWidth * cursorScale, true);
     injector::WriteMemory(cursorHeight, *cursorHeight * cursorScale, true); // Visible cursor size
 }
@@ -754,21 +758,22 @@ void Cutscene() {
     // comes from flt_756E50 / display aspect. Point that load at 4:3
     // to replicate authentic point of view in cutscenes.
     pattern = hook::pattern("83 ? ? DB ? ? ? ? ? A1 ? ? ? ? 83 ? ? D9");
-    injector::WriteMemory(pattern.count(1).get(0).get<uint32_t>(81), &Aspect43, true); // Cutscene black bars
+    injector::WriteMemory(pattern.get(0).get<uint32_t>(81), &Aspect43, true); // Cutscene black bars
 
     // 0x5DB9C0: cutscene subtitle layout.
     pattern = hook::pattern("A1 ? ? ? ? 83 ? ? 85 ? 74 ? 8A");
-    RedirectViewportWidth(pattern.count(1).get(0).get<uint8_t>(0), pattern.count(1).get(0).get<uint8_t>(196), NativeViewportWidthAddress, &Res.Width43); // Cutscene text
+    const auto subtitleLayout = pattern.get(0);
+    RedirectViewportWidth(subtitleLayout.get<uint8_t>(0), subtitleLayout.get<uint8_t>(196), NativeViewportWidthAddress, &Res.Width43); // Cutscene text
 }
 
 void VideoPlayback() {
     // 0x628280: FMV render; dword_818B4C is the stream handle.
     pattern = hook::pattern("A1 ? ? ? ? 83 ? ? 0F ? ? ? ? ? 50 E8 ? ? ? ? 83 ? ? 84");
-    FMV::Handle = *reinterpret_cast<int32_t**>(pattern.count(1).get(0).get<uint32_t>(1));
+    FMV::Handle = *reinterpret_cast<int32_t**>(pattern.get(0).get<uint32_t>(1));
 
     // 0x41367A: dword_768B84 is the stream storage array.
     pattern = hook::pattern("8B ? ? ? ? ? 8B ? ? 85 ? 74 ? 8A ? ? C3");
-    FMV::StreamStorage = *reinterpret_cast<FMV::Stream****>(pattern.count(1).get(0).get<uint32_t>(2));
+    FMV::StreamStorage = *reinterpret_cast<FMV::Stream****>(pattern.get(0).get<uint32_t>(2));
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID) {
