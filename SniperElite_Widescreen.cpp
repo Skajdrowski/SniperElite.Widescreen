@@ -152,9 +152,11 @@ namespace FoV {
         return std::round(adjusted * 10000.0f) / 10000.0f;
     }
 
-    void AdjustCutscene(injector::reg_pack& regs) {
-        auto& fov = *reinterpret_cast<float*>(regs.esp);
-        fov = Adjust2(fov, Res.AspectRatio);
+    // Asura_Camera::SetHorizontalFieldOfView (0x4153A0), called directly by
+    // the cutscene FOV events at 0x4749FE and 0x478A7A.
+    void* (__cdecl* SetHorizontalFieldOfView)(float, float);
+    void* __cdecl SetCutsceneFieldOfView(float fov, float aspect) {
+        return SetHorizontalFieldOfView(Adjust2(fov, Res.AspectRatio), aspect);
     }
 
     void CaptureCutscene(injector::reg_pack& regs) {
@@ -164,7 +166,7 @@ namespace FoV {
         regs.eax = reinterpret_cast<uintptr_t>(&camera43);
     }
 
-    static SafetyHookMid CutsceneStart, CutsceneEvent, CutsceneCapture;
+    static SafetyHookMid CutsceneCapture;
 }
 
 namespace HUD {
@@ -561,9 +563,12 @@ void FieldOfView() {
 
     // Asura_Cutscene::Start (0x474870) and the cutscene FOV event (0x4789B0).
     pattern = hook::pattern("E8 ? ? ? ? 83 ? ? C6 ? ? ? ? ? ? F6 ? ? ? 74");
-    FoV::CutsceneStart = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(0), FoV::AdjustCutscene);
+    FoV::SetHorizontalFieldOfView = reinterpret_cast<decltype(FoV::SetHorizontalFieldOfView)>(
+        injector::GetBranchDestination(pattern.count(1).get(0).get<uint32_t>(0), true).as_int());
+    injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(0), FoV::SetCutsceneFieldOfView, true);
+
     pattern = hook::pattern("51 51 D9 ? ? E8 ? ? ? ? 83 ? ?");
-    FoV::CutsceneEvent = safetyhook::create_mid(pattern.count(1).get(0).get<uint32_t>(5), FoV::AdjustCutscene);
+    injector::MakeCALL(pattern.count(1).get(0).get<uint32_t>(5), FoV::SetCutsceneFieldOfView, true);
 
     // 0x478990 captures Asura_CameraData::HalfFieldOfViewX before starting a
     // cutscene; convert it from the widescreen aspect to 4:3.
