@@ -374,7 +374,7 @@ namespace UI {
     }
 
     void UpdateMouse(injector::reg_pack& regs) {
-        auto& x = *reinterpret_cast<float*>(regs.esp + sizeof(uintptr_t));
+        auto& x = *reinterpret_cast<float*>(regs.esp + 4);
         x -= Res.HudOffset;
     }
 
@@ -715,9 +715,10 @@ void Menus() {
     UI::SetViewingArea = reinterpret_cast<decltype(UI::SetViewingArea)>(injector::GetBranchDestination(profileViewportCall, true).as_int());
     injector::MakeCALL(profileViewportCall, UI::ProfileViewingArea, true); // Profile viewport
 
-    // 0x481B50: mouse workspace, aligned with the 4:3 area.
-    pattern = hook::pattern("A0 ? ? ? ? 83 ? ? 84 ? 0F ? ? ? ? ? DB");
-    UI::MouseUpdate = safetyhook::create_mid(pattern.get_first(), UI::UpdateMouse); // Aligns cursor's workspace area
+    // 0x6269AE: aligns cursor X workspace.
+    // Before both movement check and widget hit testing.
+    pattern = hook::pattern("3B ? DB ? ? ? D9 ? ? 74");
+    UI::MouseUpdate = safetyhook::create_mid(pattern.count(1).get(0).get<uint8_t>(), UI::UpdateMouse);
 
     // 0x46BD66: visible cursor size (0x757180 / 0x757184).
     pattern = hook::pattern("8B ? ? ? ? ? A1 ? ? ? ? 8B ? ? ? 52 8B");
