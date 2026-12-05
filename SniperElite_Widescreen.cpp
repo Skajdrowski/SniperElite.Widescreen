@@ -333,7 +333,7 @@ namespace UI {
     int32_t* LoadingTexture = nullptr;
 
     static SafetyHookInline LoadingText, LoadingProgress, LoadingPercent;
-    static SafetyHookInline MenuDraw, MenuDrawOverlay, PrintLongStringHook, GetPixelClipHook;
+    static SafetyHookInline MenuDraw, MenuDrawOverlay, PrintLongStringHook;
     static SafetyHookMid MouseUpdate;
 
     // Asura_Camera::SetViewingArea equivalent (0x415480): stores four floats
@@ -341,6 +341,7 @@ namespace UI {
     void(__cdecl* SetViewingArea)(const Asura::ViewingArea*);
     // 0x4885A0, the quad queue called by the 0x48B140 wrapper.
     int32_t(__cdecl* QueueOverlayQuad)(Asura::OverlayQuad*);
+    void(__cdecl* GetPixelClipRectAndScaleOffsets)(Asura::Rectangle*, float*, float*, const Asura::Rectangle*, uint32_t);
 
     // 0x4885A0 queues a quad and 0x487E60 appends its four vertices
     // immediately; the -0.5 closes D3D8 half-pixel seams.
@@ -407,12 +408,10 @@ namespace UI {
         return result;
     }
 
-    // Asura_Font_System::GetPixelClipRectAndScaleOffsets (0x40E450).
-    Asura::Rectangle* __cdecl GetPixelClipRectAndScaleOffsets(Asura::Rectangle* rect, float* x, float* y, const Asura::Rectangle* clip, uint32_t format) {
-        auto width = std::exchange(FontWidth, (format & 1) ? Res.Width43 : Res.Width);
-        auto* result = GetPixelClipHook.unsafe_ccall<Asura::Rectangle*>(rect, x, y, clip, format);
+    void __cdecl GetPixelClipForMeasurement(Asura::Rectangle* rect, float* x, float* y, const Asura::Rectangle* clip, uint32_t format) {
+        const auto width = std::exchange(FontWidth, (format & 1) ? Res.Width43 : Res.Width);
+        GetPixelClipRectAndScaleOffsets(rect, x, y, clip, format);
         FontWidth = width;
-        return result;
     }
 
     void __cdecl ProfileViewingArea(const Asura::ViewingArea* area) {
@@ -707,8 +706,12 @@ void Menus() {
 
     RedirectViewportWidth(fontClip, printText + 0x650, NativeViewportWidthAddress, &UI::FontWidth); // Clip, glyphs and text output
 
-    UI::GetPixelClipHook = safetyhook::create_inline(fontClip, UI::GetPixelClipRectAndScaleOffsets);
     UI::PrintLongStringHook = safetyhook::create_inline(printText, UI::PrintLongString);
+
+    // GetHeightOfText calls the clip helper at 0x40FC37.
+    pattern = hook::pattern("C7 ? ? ? ? ? ? ? E8 ? ? ? ? D9 ? ? ? D8 ? ? ? 83");
+    UI::GetPixelClipRectAndScaleOffsets = reinterpret_cast<decltype(UI::GetPixelClipRectAndScaleOffsets)>(fontClip);
+    injector::MakeCALL(pattern.get_first(8), UI::GetPixelClipForMeasurement, true);
 
     // 0x4C7F24 calls 0x415480 to set the camera ViewingArea for the profile view.
     pattern = hook::pattern("8D ? ? ? 52 E8 ? ? ? ? 83 ? ? 8B ? E8");
