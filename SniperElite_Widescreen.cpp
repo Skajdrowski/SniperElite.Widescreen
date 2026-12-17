@@ -119,7 +119,8 @@ inline std::tuple<int32_t, int32_t> GetDesktopRes() {
     // A DPI aware process gets the display mode in physical pixels; one that isn't gets the monitor's size in its own
     // (scaled) coordinates, the ones its windows use
     const auto monitor = MonitorFromWindow(GetDesktopWindow(), MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFOEXW info = { sizeof(info) };
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
     DEVMODEW mode = { .dmSize = sizeof(DEVMODEW) };
     if (GetMonitorInfoW(monitor, &info) && IsProcessDPIAware() && EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
         mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0)
@@ -292,6 +293,7 @@ namespace Textures {
         const auto* name = reinterpret_cast<const char*>(regs.esi);
         const auto id = regs.edi;
 
+#pragma pack(push, 1)
         static constexpr struct { const char* name; Type type; } textures[] = {
             { "\\Splash\\legal.dds", Fullscreen },
             { "\\Splash\\mc2logo.dds", Fullscreen },
@@ -310,6 +312,7 @@ namespace Textures {
             { "\\HUD\\Binos.tga", Binoculars },
             { "video\\video.bmp", Video }
         };
+#pragma pack(pop)
         Types[id] = Other; // Handles can get reused after unloading
         for (const auto& texture : textures) {
             if (_stricmp(name, texture.name) == 0) {
@@ -434,9 +437,9 @@ namespace FMV {
     void FitToScreen(Asura::OverlayQuad& quad) {
         const auto* video = (*StreamStorage)[*Handle]->Video;
 
-        const float scale = std::min(Res.fWidth / video->Width, Res.fHeight / video->Height);
-        const float width = video->Width * scale;
-        const float height = video->Height * scale;
+        const float scale = std::min(Res.fWidth / static_cast<float>(video->Width), Res.fHeight / static_cast<float>(video->Height));
+        const float width = static_cast<float>(video->Width) * scale;
+        const float height = static_cast<float>(video->Height) * scale;
         const float left = (Res.fWidth - width) / 2.0f;
         const float top = (Res.fHeight - height) / 2.0f;
 
